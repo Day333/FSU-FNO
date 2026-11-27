@@ -14,7 +14,7 @@ the branch-position control. The default "h" is the released model; it leaves
 the parameters, the state_dict keys, the initialization and the outputs
 unchanged.
 
-2,320,097 parameters. Tensor contract: (B, X, Y, Z, C_in) -> (B, X, Y, Z);
+Tensor contract: (B, X, Y, Z, C_in) -> (B, X, Y, Z);
 for the steady-state benchmark X = Y = 64, Z = 1, and C_in is the number of
 physical input channels (3 for S2, 4 for S3, 7 for S4/S5).
 
@@ -29,10 +29,6 @@ Design notes:
   * U-Net branch applied to h rather than to the block input x_l. The standard
     U-FNO placement U(x_l) is available as unet_input="x" for the
     branch-position control (script/branch_position.sh).
-
-  * Axis-factorized spectral convolution: 3.11M -> 0.33M spectral parameters.
-    No dense-spectral-convolution control was run, so its accuracy cost is
-    unverified; do not claim "half the parameters at equal accuracy".
 
   * The backbone deliberately carries no local convolutional branch with a
     learned mixing scalar and no FiLM modulator driven by global features; both
@@ -49,7 +45,6 @@ import torch.nn.functional as F
 #  Axis-factorized spectral convolution
 #     A 3D spectral kernel is replaced by the sum of three 1D transforms
 #     along X / Y / Z, each with a low-frequency and a high-frequency band.
-#     Spectral parameters: 4*C^2*m1*m2*m3 -> 2*C^2*(m1+m2+m3).
 # =========================================================================
 class FactorizedSpectralConv3d(nn.Module):
     def __init__(self, in_channels, out_channels, modes1, modes2, modes3):
