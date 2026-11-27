@@ -16,17 +16,13 @@ domain. Switching the auxiliary term to an L1 in frequency raises the relative
 weight of small-amplitude high-frequency components -- the part that the
 spectral convolution, truncated at modes=10, systematically under-resolves.
 
-Calibrating w: at convergence this model reaches MSE = 3.501e-4 and
-freq-L1(xy) = 4.793e-1, a ratio of 1369, so w = 7.3e-4 puts the two terms at
-equal magnitude. The released checkpoints instead use w = 0.1, where the
-frequency term is ~137x the MSE and therefore dominates the objective. That is
-a deliberate, empirically chosen setting, not an equal-magnitude one -- with
-w = 0.1 the frequency term is effectively the primary loss and the MSE acts as
-a regularizer.
+The released checkpoints use w = 0.1. That is a deliberate, empirically chosen
+setting, not an equal-magnitude one: the weighted frequency term dominates the
+objective at convergence, so it is effectively the primary loss and the MSE
+acts as a regularizer.
 
-Evaluation caveat: on S2 the seed-to-seed RMSE std is 0.011-0.014 K (n = 6 and
-n = 4, freq_w = 0; see fsu_fno.py). Differences of that size between single
-runs are not meaningful; report mean +/- std over seeds.
+Evaluation caveat: retraining with another seed changes the metrics, so compare
+configurations as mean +/- std over seeds, never on single runs.
 
 Usage:
   python train.py --data <dataset_dir> --out <ckpt_dir> [--seed N] [--val_select]
@@ -194,8 +190,7 @@ if __name__ == "__main__":
     ap.add_argument("--lr_gamma", type=float, default=0.9)
     ap.add_argument("--freq_w", type=float, default=0.0,
                     help="weight of the frequency-domain L1 term; 0 disables it. "
-                         "0.1 reproduces the released checkpoints; 7.3e-4 is the "
-                         "equal-magnitude calibration")
+                         "0.1 reproduces the released checkpoints")
     ap.add_argument("--freq_dim", default="xy", choices=["x", "xy"])
     ap.add_argument("--per_channel_norm", action="store_true",
                     help="standardize inputs per channel (labels stay global). Mandatory "

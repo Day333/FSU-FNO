@@ -26,26 +26,17 @@ supervised.
 --------------------------------------------------------------------------
 Design notes:
 
-  * U-Net branch applied to h rather than to the block input x_l. Measured on
-    S2 with spatial MSE only (freq_w = 0), n = 4 seeds for U(h) vs n = 6 for the
-    standard U-FNO placement U(x_l) (script/branch_position.sh): U(h) has 5.1%
-    higher RMSE (Welch t = 2.77, p = 0.04); MAE (+4.2%) and MaxAE (+3.4%) are
-    also higher while T_max (-9.2%) and Top-MAE (-4.7%) are lower, none of
-    these four significant (p = 0.08-0.20). Seed-to-seed RMSE std is 0.014 K
-    for U(h) and 0.011 K for U(x_l). The released model keeps U(h);
-    unet_input="x" gives the standard placement.
+  * U-Net branch applied to h rather than to the block input x_l. The standard
+    U-FNO placement U(x_l) is available as unet_input="x" for the
+    branch-position control (script/branch_position.sh).
 
   * Axis-factorized spectral convolution: 3.11M -> 0.33M spectral parameters.
     No dense-spectral-convolution control was run, so its accuracy cost is
     unverified; do not claim "half the parameters at equal accuracy".
 
   * The backbone deliberately carries no local convolutional branch with a
-    learned mixing scalar (-14,046 parameters) and no FiLM modulator driven by
-    global features (-28,474 parameters). With both removed, all five metrics
-    moved by |z| < 0.5 and run-to-run std halved (0.0864 -> 0.0438). Their
-    contribution is *indistinguishable at this benchmark's variance*, which is
-    why they are dropped for parsimony -- not a demonstration that they are
-    useless.
+    learned mixing scalar and no FiLM modulator driven by global features; both
+    are left out for parsimony.
 --------------------------------------------------------------------------
 """
 

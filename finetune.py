@@ -32,8 +32,8 @@ Adaptation loss -- the spectral curriculum:
   when it is the useful one, at no cost in parameters or labels.
 
   freq_w = 0.1 is the weight the checkpoints were pre-trained with, where the
-  frequency term is ~137x the MSE and therefore dominates the objective;
-  applying it from epoch 1 on a K-sample budget is what --freq_warmup 0 tests.
+  frequency term dominates the objective; applying it from epoch 1 on a
+  K-sample budget is what --freq_warmup 0 tests.
 
 Run-to-run spread is not negligible here, so compare arms over several seeds
 (see fewshot_sweep.py), never on single runs.
