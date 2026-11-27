@@ -9,6 +9,11 @@ One block:
     h       <- h + U_l(h)          (only l in {3, 4, 5})
     x_{l+1}  = ReLU(h)
 
+unet_input="x" switches to the standard U-FNO placement h <- h + U_l(x_l) for
+the branch-position control. The default "h" is the released model; it leaves
+the parameters, the state_dict keys, the initialization and the outputs
+unchanged.
+
 2,320,097 parameters. Tensor contract: (B, X, Y, Z, C_in) -> (B, X, Y, Z);
 for the steady-state benchmark X = Y = 64, Z = 1, and C_in is the number of
 physical input channels (3 for S2, 4 for S3, 7 for S4/S5).
@@ -19,13 +24,16 @@ are independent -- this file defines the operator, the loss decides how it is
 supervised.
 
 --------------------------------------------------------------------------
-Design notes (run-to-run std on this benchmark is 0.086 K RMSE, n = 7):
+Design notes:
 
-  * U-Net branch applied to h rather than to the block input x_l. Against the
-    standard U-FNO placement U(x_l), all five error metrics improve well
-    outside noise (RMSE -15.5%, MAE -14.9%, MaxAE -9.3%, T_max -18.5%,
-    Top-MAE -15.8%; Welch t = 3.5-4.8, p < 0.01, n = 6 vs n = 4). This was the
-    only clearly super-noise effect across 42 training runs, so it is kept.
+  * U-Net branch applied to h rather than to the block input x_l. Measured on
+    S2 with spatial MSE only (freq_w = 0), n = 4 seeds for U(h) vs n = 6 for the
+    standard U-FNO placement U(x_l) (script/branch_position.sh): U(h) has 5.1%
+    higher RMSE (Welch t = 2.77, p = 0.04); MAE (+4.2%) and MaxAE (+3.4%) are
+    also higher while T_max (-9.2%) and Top-MAE (-4.7%) are lower, none of
+    these four significant (p = 0.08-0.20). Seed-to-seed RMSE std is 0.014 K
+    for U(h) and 0.011 K for U(x_l). The released model keeps U(h);
+    unet_input="x" gives the standard placement.
 
   * Axis-factorized spectral convolution: 3.11M -> 0.33M spectral parameters.
     No dense-spectral-convolution control was run, so its accuracy cost is
@@ -149,11 +157,14 @@ class UNet3d(nn.Module):
 #  Backbone: six blocks, the first three Fourier and the last three U-Fourier
 # =========================================================================
 class FSUFNOBackbone(nn.Module):
-    def __init__(self, modes1, modes2, modes3, width, in_channels=3):
+    def __init__(self, modes1, modes2, modes3, width, in_channels=3, unet_input="h"):
         super().__init__()
+        if unet_input not in ("h", "x"):
+            raise ValueError(f"unet_input must be 'h' or 'x', got {unet_input!r}")
         self.modes1, self.modes2, self.modes3 = modes1, modes2, modes3
         self.width = width
         self.in_channels = in_channels
+        self.unet_input = unet_input
 
         # Construction order (fc0 -> all conv -> all w -> unet -> fc1/fc2) is pinned:
         # it fixes how the RNG stream is consumed, so a given seed reproduces the
@@ -185,12 +196,14 @@ class FSUFNOBackbone(nn.Module):
         x = x.permute(0, 4, 1, 2, 3)                    # (B, width, X, Y, Z)
 
         def block(x, ci, wi, unet):
+            x_in = x                                    # block input x_l
             x1 = ci(x)                                  # factorized spectral path K
             x2 = wi(x.reshape(batchsize, self.width, -1)).reshape(
                 batchsize, self.width, size_x, size_y, size_z)
             x = x1 + x2                                 # h = K x + W x
             if unet is not None:
-                x = x + unet(x)                         # U-Net applied to h, not to the block input
+                # "h": U-Net applied to h (released); "x": to the block input (U-FNO)
+                x = x + unet(x if self.unet_input == "h" else x_in)
             return F.relu(x)
 
         x = block(x, self.conv0, self.w0, None)
@@ -215,9 +228,10 @@ class FSUFNO(nn.Module):
     axis must be divisible by 8. For this task Z = 1 is replicate-padded to 8
     and modes3 is therefore min(modes, Z // 2 + 1) = 1.
     """
-    def __init__(self, modes1=10, modes2=10, modes3=1, width=36, in_channels=3):
+    def __init__(self, modes1=10, modes2=10, modes3=1, width=36, in_channels=3, unet_input="h"):
         super().__init__()
-        self.block = FSUFNOBackbone(modes1, modes2, modes3, width, in_channels=in_channels)
+        self.block = FSUFNOBackbone(modes1, modes2, modes3, width, in_channels=in_channels,
+                                    unet_input=unet_input)
 
     def forward(self, x):
         # x: (B, X, Y, Z, C_in)

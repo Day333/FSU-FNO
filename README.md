@@ -70,6 +70,13 @@ weight, and SCFT at `K = 5, 10, 50`:
 bash script/fewshot_curriculum.sh
 ```
 
+Run the S2 branch-position control (U-Net branch on the fused block output, as
+released, vs on the block input as in U-FNO; `train.py --unet_input h|x`):
+
+```bash
+bash script/branch_position.sh
+```
+
 The commands create `checkpoints/`, `results/`, and `logs/` as needed.
 
 ## Project structure

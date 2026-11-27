@@ -24,9 +24,9 @@ a deliberate, empirically chosen setting, not an equal-magnitude one -- with
 w = 0.1 the frequency term is effectively the primary loss and the MSE acts as
 a regularizer.
 
-Evaluation caveat: run-to-run std on this benchmark is 0.086 K RMSE (n = 7,
-range 0.5165-0.7577). No single-run comparison is meaningful; report mean +/-
-std over seeds.
+Evaluation caveat: on S2 the seed-to-seed RMSE std is 0.011-0.014 K (n = 6 and
+n = 4, freq_w = 0; see fsu_fno.py). Differences of that size between single
+runs are not meaningful; report mean +/- std over seeds.
 
 Usage:
   python train.py --data <dataset_dir> --out <ckpt_dir> [--seed N] [--val_select]
@@ -78,7 +78,7 @@ def _val_loss(model, xn_va, yn_va, batch_size, device):
 def train(data_dir, out_dir, epochs=100, width=36, modes=10, batch_size=20,
           lr=1e-3, weight_decay=1e-4, train_ratio=0.8, device="cuda", seed=0,
           val_select=False, lr_step=2, lr_gamma=0.9, freq_w=0.0, freq_dim="xy",
-          per_channel_norm=False):
+          per_channel_norm=False, unet_input="h"):
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -89,12 +89,13 @@ def train(data_dir, out_dir, epochs=100, width=36, modes=10, batch_size=20,
 
     xn, yn = Normalizer(xtr, per_channel=per_channel_norm), Normalizer(ytr)
     model = FSUFNO(modes1=modes, modes2=modes, modes3=modes3, width=width,
-                   in_channels=P).to(device)
+                   in_channels=P, unet_input=unet_input).to(device)
     print(f"[FSU-FNO] P={P} Z={Z} modes3={modes3} train={xtr.shape[0]} val={xva.shape[0]} "
           f"test={xte.shape[0]} seed={seed} params={model.count_params()}", flush=True)
     print(f"[FSU-FNO] epochs={epochs} StepLR(step={lr_step}, gamma={lr_gamma}) "
           f"final_lr={lr * lr_gamma ** (epochs // lr_step):.3e} val_select={val_select} "
-          f"freq_w={freq_w} freq_dim={freq_dim} per_channel_norm={per_channel_norm}", flush=True)
+          f"freq_w={freq_w} freq_dim={freq_dim} per_channel_norm={per_channel_norm}"
+          + (f" unet_input={unet_input}" if unet_input != "h" else ""), flush=True)
 
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay, foreach=False)
     sched = torch.optim.lr_scheduler.StepLR(opt, step_size=lr_step, gamma=lr_gamma)
@@ -152,6 +153,8 @@ def train(data_dir, out_dir, epochs=100, width=36, modes=10, batch_size=20,
             "per_channel_norm": per_channel_norm, "lr": lr, "lr_step": lr_step,
             "lr_gamma": lr_gamma, "batch_size": batch_size,
             "data": os.path.basename(os.path.normpath(data_dir))}
+    if unet_input != "h":
+        meta["unet_input"] = unet_input
     save_checkpoint(os.path.join(out_dir, "model.pt"), model, xn, yn, meta)
     json.dump(m, open(os.path.join(out_dir, "test_metrics.json"), "w"), indent=2)
     print("[FSU-FNO] test metrics (last epoch):", flush=True)
@@ -197,8 +200,12 @@ if __name__ == "__main__":
     ap.add_argument("--per_channel_norm", action="store_true",
                     help="standardize inputs per channel (labels stay global). Mandatory "
                          "for datasets whose channels differ by orders of magnitude (S4/S5)")
+    ap.add_argument("--unet_input", default="h", choices=["h", "x"],
+                    help="input of the U-Net branch: h = fused block output (released "
+                         "model), x = block input (standard U-FNO placement)")
     args = ap.parse_args()
     train(args.data, args.out, epochs=args.epochs, width=args.width, modes=args.modes,
           batch_size=args.batch_size, device=args.device, seed=args.seed,
           val_select=args.val_select, lr_step=args.lr_step, lr_gamma=args.lr_gamma,
-          freq_w=args.freq_w, freq_dim=args.freq_dim, per_channel_norm=args.per_channel_norm)
+          freq_w=args.freq_w, freq_dim=args.freq_dim, per_channel_norm=args.per_channel_norm,
+          unet_input=args.unet_input)
